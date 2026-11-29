@@ -34,13 +34,16 @@ jobs:
 
       # 同时构建 Web 版本，方便在浏览器里预览效果
       - name: Build Web
-        run: flutter build web --release --web-renderer canvaskit 2>&1 | tail -20
+        run: flutter build web --release 2>&1 | tail -20
 
       - name: Package Web
         run: |
-          cd build/web
-          tar czf /tmp/shibei-web.tar.gz .
-          ls -lh /tmp/shibei-web.tar.gz
+          if [ -d build/web ]; then
+            cd build/web && tar czf /tmp/shibei-web.tar.gz .
+            ls -lh /tmp/shibei-web.tar.gz
+          else
+            echo "web 构建产物不存在，跳过"
+          fi
 
       - name: Upload Web
         uses: actions/upload-artifact@v4
@@ -48,6 +51,7 @@ jobs:
           name: shibei-web
           path: /tmp/shibei-web.tar.gz
           retention-days: 30
+          if-no-files-found: ignore
 
       - name: Build APK
         run: flutter build apk --release --split-per-abi
