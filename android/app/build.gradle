@@ -44,7 +44,9 @@ android {
         release {
             // 用 debug 签名，方便直接安装
             signingConfig signingConfigs.debug
+            // 两个开关必须一致：只开 shrinkResources 不开 minifyEnabled 会报错
             minifyEnabled false
+            shrinkResources false
         }
     }
 }
