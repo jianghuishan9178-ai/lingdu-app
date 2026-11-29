@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../services/api.dart';
 import '../main.dart';
 import 'detail_page.dart';
+import '../widgets/liquid_glass.dart';
 
 /// 列表页
 class HomePage extends StatefulWidget {
@@ -107,15 +108,15 @@ class _HomePageState extends State<HomePage> {
       margin: const EdgeInsets.fromLTRB(14, 8, 14, 0),
       height: 56,
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: Colors.white.withOpacity(0.78),
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: kLine),
+        border: Border.all(color: Colors.white.withOpacity(0.9)),
         boxShadow: [
           BoxShadow(
-            color: kInk.withOpacity(0.05),
-            blurRadius: 14,
+            color: kInk.withOpacity(0.07),
+            blurRadius: 18,
             offset: const Offset(0, 2),
-            spreadRadius: -10,
+            spreadRadius: -8,
           ),
         ],
       ),
