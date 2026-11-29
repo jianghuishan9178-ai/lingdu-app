@@ -32,6 +32,23 @@ jobs:
       - name: Pub get
         run: flutter pub get
 
+      # 同时构建 Web 版本，方便在浏览器里预览效果
+      - name: Build Web
+        run: flutter build web --release --web-renderer canvaskit 2>&1 | tail -20
+
+      - name: Package Web
+        run: |
+          cd build/web
+          tar czf /tmp/shibei-web.tar.gz .
+          ls -lh /tmp/shibei-web.tar.gz
+
+      - name: Upload Web
+        uses: actions/upload-artifact@v4
+        with:
+          name: shibei-web
+          path: /tmp/shibei-web.tar.gz
+          retention-days: 30
+
       - name: Build APK
         run: flutter build apk --release --split-per-abi
 
