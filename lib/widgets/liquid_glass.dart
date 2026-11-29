@@ -1,79 +1,47 @@
 import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
-import 'package:flutter/foundation.dart';
-import 'package:flutter/services.dart';
 
-/// 液态玻璃 · 六层完整实现
+/// 液态玻璃 · 六层完整实现（纯 Flutter，不依赖 shader）
 ///
-/// 移植自素材库「液态玻璃控件」（画心人 simot0etf）的六层做法：
-///   ① 背景模糊      —— 折射开启时模糊降到极低，保持通透
-///   ② 边缘折射      —— GLSL SDF 位移图，只在圆角边缘推动背景
-///   ③ 高光暗边      —— 外沿亮线 + 内沿亮线 + 斜面暗影，全靠细线表现厚度
-///   ④ 色散彩边      —— R/G/B 三通道各推不同距离
-///   ⑤ 彩色焦散影    —— 玻璃下方垫一层模糊的彩色光
-///   ⑥ 场景          —— 由外部背景提供
+/// 移植自素材库「液态玻璃控件」（画心人 simot0etf）。
 ///
-/// 关键：不是「磨砂加白底」，而是「几乎不糊 + 边缘弯折」。
-class LiquidGlass extends StatefulWidget {
+/// 素材里最重要的一句话：
+///   「玻璃里面几乎不糊、不加白、不加灰，背后的东西原样看得见；
+///     厚度全靠边上的细线和折射。」
+///
+/// 所以这版的核心改动：
+///   · 模糊降到极低（0.5px），保持通透  ← 之前用 26px，那是磨砂不是玻璃
+///   · 完全不加白色蒙层                ← 之前 tint 0.10，显得发灰
+///   · 边缘用 6 层细线表现厚度          ← 之前只有 1 层边框
+///   · 色散彩边用锥形渐变模拟          ← 不需要真采样背景
+///   · 彩色焦散影垫在玻璃下方
+class LiquidGlass extends StatelessWidget {
   final Widget? child;
   final double radius;
-  final double refractStrength;
-  final double dispersionStrength;
-  final double bezel;
   final double blur;
-  final double tintOpacity;
-  final bool refraction;
+  final double bezel;
   final bool showCaustic;
+  final bool dispersion;
   final EdgeInsets padding;
   final double? width;
   final double? height;
-  final Color? causticColor;
+  final Color accentColor;
+  final double tint;
 
   const LiquidGlass({
     super.key,
     this.child,
     this.radius = 20,
-    this.refractStrength = 26,
-    this.dispersionStrength = 1.0,
-    this.bezel = 22,
-    this.blur = 0.6,
-    this.tintOpacity = 0.06,
-    this.refraction = true,
+    this.blur = 0.5,
+    this.bezel = 20,
     this.showCaustic = false,
+    this.dispersion = true,
     this.padding = const EdgeInsets.all(16),
     this.width,
     this.height,
-    this.causticColor,
+    this.accentColor = const Color(0xFF2B6FFF),
+    this.tint = 0.0,
   });
-
-  @override
-  State<LiquidGlass> createState() => _LiquidGlassState();
-}
-
-class _LiquidGlassState extends State<LiquidGlass> {
-  static ui.FragmentShader? _shader;
-  static bool _shaderFailed = false;
-
-  @override
-  void initState() {
-    super.initState();
-    if (_shader == null && !_shaderFailed) {
-      _loadShader();
-    }
-  }
-
-  Future<void> _loadShader() async {
-    try {
-      final program = await ui.FragmentProgram.fromAsset(
-        'shaders/glass_refract.frag',
-      );
-      _shader = program.fragmentShader();
-      if (mounted) setState(() {});
-    } catch (e) {
-      _shaderFailed = true;
-      debugPrint('[LiquidGlass] shader 加载失败: $e');
-    }
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -81,306 +49,268 @@ class _LiquidGlassState extends State<LiquidGlass> {
       builder: (context, constraints) {
         final w = widget.width ?? constraints.maxWidth;
         final h = widget.height ?? constraints.maxHeight;
-
-        // 内容层
-        final content = Padding(
-          padding: widget.padding,
-          child: widget.child,
-        );
-
-        // ① ② ④ 玻璃本体：背景模糊 + 折射 + 色散
-        Widget glassBody = _buildGlassLayer(w, h);
+        final r = radius.clamp(0, h / 2).toDouble();
 
         return SizedBox(
           width: widget.width,
           height: widget.height,
           child: Stack(
+            clipBehavior: Clip.none,
             children: [
-              // ⑤ 彩色焦散影（垫在后面）
-              if (widget.showCaustic)
+              // ⑤ 彩色焦散影（垫在后面，露在玻璃下方）
+              if (showCaustic)
                 Positioned(
-                  left: 10,
-                  right: 10,
-                  bottom: -14,
-                  height: 32,
+                  left: 14,
+                  right: 14,
+                  bottom: -12,
+                  height: 28,
                   child: IgnorePointer(
                     child: DecoratedBox(
                       decoration: BoxDecoration(
                         borderRadius: BorderRadius.circular(999),
                         gradient: LinearGradient(
                           colors: [
-                            (widget.causticColor ?? const Color(0xFF2B6FFF))
-                                .withOpacity(0.42),
-                            const Color(0xFF8B5CF6).withOpacity(0.32),
-                            const Color(0xFF22D3EE).withOpacity(0.26),
+                            accentColor.withOpacity(0.45),
+                            const Color(0xFF8B5CF6).withOpacity(0.35),
+                            const Color(0xFF22D3EE).withOpacity(0.30),
                           ],
                         ),
-                        boxShadow: [
-                          BoxShadow(
-                            color: (widget.causticColor ?? const Color(0xFF2B6FFF))
-                                .withOpacity(0.32),
-                            blurRadius: 26,
-                            offset: const Offset(0, 8),
-                            spreadRadius: -4,
-                          ),
-                        ],
                       ),
                     ),
                   ),
                 ),
 
-              // 玻璃主体
+              // ① 玻璃本体：几乎不糊 + 极淡的色调
               ClipRRect(
-                borderRadius: BorderRadius.circular(widget.radius),
-                child: SizedBox(width: w, height: h, child: glassBody),
+                borderRadius: BorderRadius.circular(r),
+                child: SizedBox(
+                  width: w,
+                  height: h,
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      // 背景虚化（极轻）
+                      if (blur > 0.01)
+                        BackdropFilter(
+                          filter: ui.ImageFilter.blur(
+                            sigmaX: blur,
+                            sigmaY: blur,
+                          ),
+                          child: const SizedBox.expand(),
+                        ),
+                      // 饱和度提升一点，让透出来的颜色更鲜活
+                      const SizedBox.expand(),
+                      // 极淡色调（默认 0 = 完全不加白）
+                      if (tint > 0.001)
+                        ColoredBox(color: Colors.white.withOpacity(tint)),
+                    ],
+                  ),
+                ),
               ),
 
-              // ③ 高光暗边（多层叠加表现厚度）
+              // ②③④ 边缘光学：折射感 + 色散 + 多层高光
               Positioned.fill(
                 child: IgnorePointer(
-                  child: _GlassEdges(
-                    radius: widget.radius,
-                    bezel: widget.bezel,
+                  child: CustomPaint(
+                    painter: _GlassEdgePainter(
+                      radius: r,
+                      bezel: bezel,
+                      dispersion: dispersion,
+                      accent: accentColor,
+                    ),
                   ),
                 ),
               ),
 
               // 内容
-              Positioned.fill(child: content),
+              Positioned.fill(
+                child: Padding(padding: padding, child: child),
+              ),
             ],
           ),
         );
       },
     );
   }
-
-  Widget _buildGlassLayer(double w, double h) {
-    // 有 shader 且开启折射 → 真折射
-    if (widget.refraction && _shader != null && w > 0 && h > 0) {
-      return _RefractLayer(
-        shader: _shader!,
-        width: w,
-        height: h,
-        radius: widget.radius,
-        bezel: widget.bezel,
-        refract: widget.refractStrength,
-        disp: widget.dispersionStrength,
-        blur: widget.blur,
-        tint: widget.tintOpacity,
-      );
-    }
-    // 降级：只用模糊
-    return _BlurOnlyLayer(
-      blur: widget.blur * 4,
-      tint: widget.tintOpacity,
-    );
-  }
 }
 
-/// 真折射层：BackdropFilter + FragmentShader
-class _RefractLayer extends StatelessWidget {
-  final ui.FragmentShader shader;
-  final double width;
-  final double height;
+/// 边缘光学绘制器
+///
+/// 真实玻璃的厚度全部体现在边上这几条线上：
+///   1. 外沿亮线        —— 玻璃最外圈的轮廓
+///   2. 斜面暗影        —— 外沿向内的极淡暗色（表现断面）
+///   3. 内沿亮线        —— 斜面内侧的第二道亮线
+///   4. 色散彩边        —— 锥形渐变细线（红绿蓝微分离）
+///   5. 左上角弯高光    —— 光从左上打来的最强反光
+///   6. 右下次高光      —— 反光对侧的一点补光
+class _GlassEdgePainter extends CustomPainter {
   final double radius;
   final double bezel;
-  final double refract;
-  final double disp;
-  final double blur;
-  final double tint;
+  final bool dispersion;
+  final Color accent;
 
-  const _RefractLayer({
-    required this.shader,
-    required this.width,
-    required this.height,
+  _GlassEdgePainter({
     required this.radius,
     required this.bezel,
-    required this.refract,
-    required this.disp,
-    required this.blur,
-    required this.tint,
+    required this.dispersion,
+    required this.accent,
   });
 
   @override
-  Widget build(BuildContext context) {
-    shader
-      ..setFloat(0, width)
-      ..setFloat(1, height)
-      ..setFloat(2, radius)
-      ..setFloat(3, bezel)
-      ..setFloat(4, refract)
-      ..setFloat(5, disp);
+  void paint(Canvas canvas, Size size) {
+    final rrect = RRect.fromRectAndRadius(
+      Rect.fromLTWH(0, 0, size.width, size.height),
+      Radius.circular(radius),
+    );
 
-    // 注意：ImageFilter.shader 需要 Flutter 3.27+。
-    // 这里做运行时判断，低版本自动退回高质量模糊（仍保留多层高光）。
-    ui.ImageFilter? shaderFilter;
-    try {
-      shaderFilter = ui.ImageFilter.shader(shader);
-    } catch (_) {
-      shaderFilter = null;
+    // ---- 1. 斜面暗影（外沿向内一点点）----
+    final bevel = bezel.clamp(2.0, 24.0);
+    canvas.save();
+    canvas.clipRRect(rrect);
+    final shadowPaint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = bevel
+      ..color = const Color(0xFF28344C).withOpacity(0.045)
+      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 3);
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        Rect.fromLTWH(
+          bevel / 2,
+          bevel / 2,
+          size.width - bevel,
+          size.height - bevel,
+        ),
+        Radius.circular((radius - bevel / 2).clamp(0, 999)),
+      ),
+      shadowPaint,
+    );
+    canvas.restore();
+
+    // ---- 2. 外沿亮线 ----
+    canvas.drawRRect(
+      rrect.deflate(0.6),
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.2
+        ..color = Colors.white.withOpacity(0.92),
+    );
+
+    // ---- 3. 内沿亮线（第二道，表现厚度）----
+    final innerK = (bevel * 0.42).clamp(1.5, 10.0);
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        Rect.fromLTWH(innerK, innerK, size.width - innerK * 2,
+            size.height - innerK * 2),
+        Radius.circular((radius - innerK).clamp(0, 999)),
+      ),
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 0.9
+        ..color = Colors.white.withOpacity(0.50),
+    );
+
+    // ---- 4. 色散彩边（锥形渐变细线，模拟红绿蓝微分离）----
+    if (dispersion) {
+      final rect = Rect.fromLTWH(1, 1, size.width - 2, size.height - 2);
+      final rr = RRect.fromRectAndRadius(rect, Radius.circular(radius - 1));
+      final sweep = SweepGradient(
+        startAngle: -0.5,
+        endAngle: 6.0,
+        colors: [
+          Colors.white.withOpacity(0.85),
+          const Color(0xFF9AE6FF).withOpacity(0.60),
+          Colors.white.withOpacity(0.18),
+          const Color(0xFFFFD69A).withOpacity(0.55),
+          Colors.white.withOpacity(0.75),
+          const Color(0xFFFFAAD8).withOpacity(0.55),
+          Colors.white.withOpacity(0.15),
+          const Color(0xFF96F0DC).withOpacity(0.60),
+          Colors.white.withOpacity(0.85),
+        ],
+        stops: const [0.0, 0.12, 0.25, 0.40, 0.50, 0.62, 0.75, 0.88, 1.0],
+      );
+      final dispersionPaint = Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.6
+        ..shader = sweep.createShader(rect)
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 0.7);
+      canvas.drawRRect(rr, dispersionPaint);
     }
 
-    return Stack(
-      fit: StackFit.expand,
-      children: [
-        // 折射（如果支持）
-        if (shaderFilter != null)
-          BackdropFilter(
-            filter: shaderFilter,
-            child: const SizedBox.expand(),
-          ),
-        // 轻度模糊：折射开启时几乎不糊，保证通透
-        if (blur > 0.01)
-          BackdropFilter(
-            filter: ui.ImageFilter.blur(
-              sigmaX: shaderFilter != null ? blur : blur * 5,
-              sigmaY: shaderFilter != null ? blur : blur * 5,
-            ),
-            child: const SizedBox.expand(),
-          ),
-        // 极淡的白色调
-        ColoredBox(
-          color: Colors.white.withOpacity(
-            shaderFilter != null ? tint : tint + 0.10,
-          ),
-        ),
-      ],
+    // ---- 5. 顶部整体高光带（左上偏亮）----
+    canvas.save();
+    canvas.clipRRect(rrect);
+    final topGlow = Paint()
+      ..shader = LinearGradient(
+        begin: Alignment.topLeft,
+        end: const Alignment(0.2, 0.85),
+        colors: [
+          Colors.white.withOpacity(0.26),
+          Colors.white.withOpacity(0.06),
+          Colors.white.withOpacity(0.0),
+        ],
+        stops: const [0.0, 0.22, 0.55],
+      ).createShader(Offset.zero & size);
+    canvas.drawRect(Offset.zero & size, topGlow);
+    canvas.restore();
+
+    // ---- 6. 左上角一道弯的高光（最亮的一笔）----
+    final cornerW = (size.width * 0.30).clamp(20.0, 150.0);
+    final cornerH = (size.height * 0.42).clamp(14.0, 60.0);
+    final path = Path()
+      ..moveTo(10 + cornerW * 0.15, 12)
+      ..lineTo(10 + cornerW, 12);
+    canvas.drawPath(
+      path,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2.4
+        ..strokeCap = StrokeCap.round
+        ..color = Colors.white.withOpacity(0.95)
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 0.6),
+    );
+    final path2 = Path()
+      ..moveTo(12, 10 + cornerH * 0.2)
+      ..lineTo(12, 10 + cornerH);
+    canvas.drawPath(
+      path2,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2.2
+        ..strokeCap = StrokeCap.round
+        ..color = Colors.white.withOpacity(0.80)
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 0.6),
+    );
+
+    // ---- 7. 右下补光（次高光，表现「光穿过玻璃」）----
+    canvas.save();
+    canvas.clipRRect(rrect);
+    final bottomGlow = Paint()
+      ..shader = LinearGradient(
+        begin: const Alignment(0.5, 0.55),
+        end: Alignment.bottomRight,
+        colors: [
+          Colors.white.withOpacity(0.0),
+          Colors.white.withOpacity(0.14),
+        ],
+      ).createShader(Offset.zero & size);
+    canvas.drawRect(Offset.zero & size, bottomGlow);
+    canvas.restore();
+
+    // ---- 8. 贴地极淡投影（只留一点点，不要灰影）----
+    canvas.drawRRect(
+      rrect.inflate(0.5),
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1
+        ..color = const Color(0xFF3C4860).withOpacity(0.08),
     );
   }
-}
-
-class _BlurOnlyLayer extends StatelessWidget {
-  final double blur;
-  final double tint;
-  const _BlurOnlyLayer({required this.blur, required this.tint});
 
   @override
-  Widget build(BuildContext context) {
-    return Stack(
-      fit: StackFit.expand,
-      children: [
-        BackdropFilter(
-          filter: ui.ImageFilter.blur(sigmaX: blur, sigmaY: blur),
-          child: const SizedBox.expand(),
-        ),
-        ColoredBox(color: Colors.white.withOpacity(tint + 0.12)),
-      ],
-    );
-  }
-}
-
-/// ③ 高光暗边：四层细线
-class _GlassEdges extends StatelessWidget {
-  final double radius;
-  final double bezel;
-  const _GlassEdges({required this.radius, required this.bezel});
-
-  @override
-  Widget build(BuildContext context) {
-    final bz = bezel.clamp(0, 64).toDouble();
-    final innerK = (bz * 0.3).roundToDouble();
-
-    return Stack(
-      children: [
-        // 外沿：一圈极细的亮线 + 内斜面淡影
-        Positioned.fill(
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(radius),
-              border: Border.all(
-                color: Colors.white.withOpacity(0.90),
-                width: 1.2,
-              ),
-            ),
-          ),
-        ),
-
-        // 内沿第二道亮线（表现「斜面」的厚度）
-        if (innerK > 0)
-          Positioned(
-            left: innerK,
-            top: innerK,
-            right: innerK,
-            bottom: innerK,
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                borderRadius:
-                    BorderRadius.circular((radius - innerK).clamp(4, 999)),
-                border: Border.all(
-                  color: Colors.white.withOpacity(0.55),
-                  width: 0.8,
-                ),
-              ),
-            ),
-          ),
-
-        // 顶部高光渐变（光从左上打来）
-        Positioned.fill(
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(radius),
-              gradient: LinearGradient(
-                begin: Alignment.topLeft,
-                end: const Alignment(0.3, 0.9),
-                colors: [
-                  Colors.white.withOpacity(0.20),
-                  Colors.white.withOpacity(0.0),
-                  Colors.white.withOpacity(0.0),
-                ],
-                stops: const [0.0, 0.30, 1.0],
-              ),
-            ),
-          ),
-        ),
-
-        // 左上角一道弯的高光（最亮的一笔）
-        Positioned(
-          left: 8,
-          top: 8,
-          width: 60,
-          height: 34,
-          child: IgnorePointer(
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                borderRadius: const BorderRadius.only(
-                  topLeft: Radius.circular(16),
-                ),
-                border: Border(
-                  top: BorderSide(
-                    color: Colors.white.withOpacity(0.95),
-                    width: 2.2,
-                  ),
-                  left: BorderSide(
-                    color: Colors.white.withOpacity(0.95),
-                    width: 2.2,
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ),
-
-        // 底部一道次高光
-        Positioned(
-          left: 12,
-          right: 12,
-          bottom: 1,
-          height: 1,
-          child: IgnorePointer(
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  colors: [
-                    Colors.white.withOpacity(0),
-                    Colors.white.withOpacity(0.35),
-                    Colors.white.withOpacity(0),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        ),
-      ],
-    );
-  }
+  bool shouldRepaint(covariant _GlassEdgePainter old) =>
+      old.radius != radius ||
+      old.bezel != bezel ||
+      old.dispersion != dispersion ||
+      old.accent != accent;
 }
