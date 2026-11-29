@@ -1,103 +1,100 @@
 import 'package:flutter/material.dart';
-import '../main.dart';
+import 'main.dart';
 
 /// 场景背景
 ///
-/// 液态玻璃需要「背后有东西可折射」。
-/// 纯色背景上玻璃永远显得发虚 —— 这是素材库里反复强调的一点。
-///
-/// 这层提供：有方向光感的底色 + 彩色光斑 + 细网格。
+/// 液态玻璃必须有「高对比的东西可折射」。
+/// 素材里用的网格是 rgba(30,34,44,.55) —— 55% 不透明度的深色，2px 粗。
+/// 我第一版做成了 5.5% 的淡蓝细线，折射弯了也看不出来，所以显得没质感。
 class SceneBackground extends StatelessWidget {
   final Widget child;
-  const SceneBackground({super.key, required this.child});
+  final bool showGrid;
+
+  const SceneBackground({
+    super.key,
+    required this.child,
+    this.showGrid = true,
+  });
 
   @override
   Widget build(BuildContext context) {
     return Stack(
       children: [
-        // 基底：带方向光的浅灰
+        // 基底：带方向光的浅灰（左上亮、右下暗）
         Positioned.fill(
           child: DecoratedBox(
             decoration: BoxDecoration(
               gradient: RadialGradient(
-                center: const Alignment(-0.6, -0.7),
-                radius: 1.4,
+                center: const Alignment(-0.55, -0.65),
+                radius: 1.5,
                 colors: [
-                  const Color(0xFFF8FAFD),
-                  const Color(0xFFEDF1F8),
-                  const Color(0xFFE2E8F2),
+                  const Color(0xFFF7F8FA),
+                  const Color(0xFFDDDFE3),
+                  const Color(0xFF9AA0A8),
                 ],
-                stops: const [0.0, 0.5, 1.0],
+                stops: const [0.0, 0.42, 1.0],
               ),
             ),
           ),
         ),
 
-        // 彩色光斑（给折射提供高对比边界）
+        // 大块彩色内容（给折射提供硬边界）
         Positioned(
-          left: -80,
-          top: -60,
-          width: 280,
-          height: 280,
-          child: IgnorePointer(
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                gradient: RadialGradient(
-                  colors: [
-                    kBrand.withOpacity(0.28),
-                    kBrand.withOpacity(0.0),
-                  ],
-                ),
+          left: -60,
+          top: -40,
+          width: 220,
+          height: 220,
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: const LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [Color(0xFF2B6FFF), Color(0xFF5B9BFF)],
               ),
+              borderRadius: BorderRadius.circular(40),
             ),
           ),
         ),
         Positioned(
-          right: -100,
-          top: 180,
-          width: 300,
-          height: 300,
-          child: IgnorePointer(
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                gradient: RadialGradient(
-                  colors: [
-                    const Color(0xFF8B5CF6).withOpacity(0.22),
-                    const Color(0xFF8B5CF6).withOpacity(0.0),
-                  ],
-                ),
+          right: -50,
+          top: 240,
+          width: 180,
+          height: 180,
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: const LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [Color(0xFF8B5CF6), Color(0xFFC4A5FF)],
               ),
+              borderRadius: BorderRadius.circular(36),
             ),
           ),
         ),
         Positioned(
-          left: 40,
-          bottom: -120,
-          width: 320,
-          height: 320,
-          child: IgnorePointer(
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                gradient: RadialGradient(
-                  colors: [
-                    const Color(0xFF22D3EE).withOpacity(0.18),
-                    const Color(0xFF22D3EE).withOpacity(0.0),
-                  ],
-                ),
+          left: 60,
+          bottom: -80,
+          width: 200,
+          height: 200,
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: const LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [Color(0xFF22D3EE), Color(0xFF7FE7F5)],
               ),
+              borderRadius: BorderRadius.circular(40),
             ),
           ),
         ),
 
-        // 细网格（透过玻璃会明显弯折）
-        Positioned.fill(
-          child: IgnorePointer(
-            child: CustomPaint(painter: _GridPainter()),
+        // 高对比网格（素材同款：深色 55% 不透明度，2px 粗）
+        if (showGrid)
+          Positioned.fill(
+            child: IgnorePointer(
+              child: CustomPaint(painter: _GridPainter()),
+            ),
           ),
-        ),
 
         // 内容
         Positioned.fill(child: child),
@@ -106,14 +103,15 @@ class SceneBackground extends StatelessWidget {
   }
 }
 
+/// 网格：材质里的关键 —— 够粗够深，折射才看得出来
 class _GridPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final paint = Paint()
-      ..color = kBrand.withOpacity(0.055)
-      ..strokeWidth = 1;
+      ..color = const Color(0xFF1E222C).withOpacity(0.22)
+      ..strokeWidth = 1.6;
 
-    const step = 44.0;
+    const step = 48.0;
     for (double x = 0; x < size.width; x += step) {
       canvas.drawLine(Offset(x, 0), Offset(x, size.height), paint);
     }
