@@ -47,13 +47,13 @@ class LiquidGlass extends StatelessWidget {
   Widget build(BuildContext context) {
     return LayoutBuilder(
       builder: (context, constraints) {
-        final w = widget.width ?? constraints.maxWidth;
-        final h = widget.height ?? constraints.maxHeight;
+        final w = width ?? constraints.maxWidth;
+        final h = height ?? constraints.maxHeight;
         final r = radius.clamp(0, h / 2).toDouble();
 
         return SizedBox(
-          width: widget.width,
-          height: widget.height,
+          width: width,
+          height: height,
           child: Stack(
             clipBehavior: Clip.none,
             children: [
