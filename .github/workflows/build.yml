@@ -39,8 +39,8 @@ jobs:
       - name: Package Web
         run: |
           if [ -d build/web ]; then
-            cd build/web && tar czf /tmp/shibei-web.tar.gz .
-            ls -lh /tmp/shibei-web.tar.gz
+            cd build/web && tar czf ../../shibei-web.tar.gz .
+            ls -lh ../../shibei-web.tar.gz
           else
             echo "web 构建产物不存在，跳过"
           fi
@@ -49,7 +49,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: shibei-web
-          path: /tmp/shibei-web.tar.gz
+          path: shibei-web.tar.gz
           retention-days: 30
           if-no-files-found: ignore
 
