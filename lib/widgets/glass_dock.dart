@@ -35,11 +35,10 @@ class GlassDock extends StatelessWidget {
           height: 64,
           child: LiquidGlass(
             radius: 999,
-            refractStrength: 30,
-            dispersionStrength: 1.0,
-            bezel: 20,
+            bezel: 18,
             blur: 0.5,
-            tintOpacity: 0.10,
+            tint: 0.0,
+            dispersion: true,
             showCaustic: true,
             padding: EdgeInsets.zero,
             child: Stack(
