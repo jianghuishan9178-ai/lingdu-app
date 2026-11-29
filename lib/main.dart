@@ -6,6 +6,7 @@ import 'pages/home_page.dart';
 import 'pages/me_page.dart';
 import 'pages/login_page.dart';
 import 'widgets/glass_dock.dart';
+import 'widgets/scene_background.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -113,7 +114,8 @@ class ShellPageState extends State<ShellPage> {
 
     return Scaffold(
       backgroundColor: kBg,
-      body: Stack(
+      body: SceneBackground(
+        child: Stack(
         children: [
           // 内容层（底部留出底栏空间）
           Positioned.fill(
@@ -142,6 +144,7 @@ class ShellPageState extends State<ShellPage> {
             },
           ),
         ],
+        ),
       ),
     );
   }
