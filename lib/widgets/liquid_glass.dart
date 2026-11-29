@@ -211,22 +211,39 @@ class _RefractLayer extends StatelessWidget {
       ..setFloat(4, refract)
       ..setFloat(5, disp);
 
+    // 注意：ImageFilter.shader 需要 Flutter 3.27+。
+    // 这里做运行时判断，低版本自动退回高质量模糊（仍保留多层高光）。
+    ui.ImageFilter? shaderFilter;
+    try {
+      shaderFilter = ui.ImageFilter.shader(shader);
+    } catch (_) {
+      shaderFilter = null;
+    }
+
     return Stack(
       fit: StackFit.expand,
       children: [
-        // 折射 + 轻微模糊
-        BackdropFilter(
-          filter: ui.ImageFilter.shader(shader),
-          child: const SizedBox.expand(),
-        ),
-        // 极轻的磨砂，让背景不至于完全锐利
+        // 折射（如果支持）
+        if (shaderFilter != null)
+          BackdropFilter(
+            filter: shaderFilter,
+            child: const SizedBox.expand(),
+          ),
+        // 轻度模糊：折射开启时几乎不糊，保证通透
         if (blur > 0.01)
           BackdropFilter(
-            filter: ui.ImageFilter.blur(sigmaX: blur, sigmaY: blur),
+            filter: ui.ImageFilter.blur(
+              sigmaX: shaderFilter != null ? blur : blur * 5,
+              sigmaY: shaderFilter != null ? blur : blur * 5,
+            ),
             child: const SizedBox.expand(),
           ),
         // 极淡的白色调
-        ColoredBox(color: Colors.white.withOpacity(tint)),
+        ColoredBox(
+          color: Colors.white.withOpacity(
+            shaderFilter != null ? tint : tint + 0.10,
+          ),
+        ),
       ],
     );
   }
