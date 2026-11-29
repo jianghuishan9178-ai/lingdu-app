@@ -5,6 +5,9 @@ on:
     branches: [ main ]
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -29,25 +32,36 @@ jobs:
       - name: Pub get
         run: flutter pub get
 
-      - name: Analyze
-        run: flutter analyze --no-fatal-infos || true
-
       - name: Build APK
         run: flutter build apk --release --split-per-abi
 
-      - name: Rename outputs
+      - name: Rename
         run: |
           cd build/app/outputs/flutter-apk/
           ls -la
-          for f in *.apk; do
-            newname=$(echo "$f" | sed 's/app-/lingdu-/' | sed 's/-release//')
-            mv "$f" "$newname" || true
+          for f in app-*-release.apk; do
+            [ -f "$f" ] || continue
+            new=$(echo "$f" | sed 's/app-/shibei-/; s/-release//')
+            mv "$f" "$new"
           done
-          ls -la
+          ls -la *.apk
 
-      - name: Upload APK
+      - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
-          name: lingdu-apk
-          path: build/app/outputs/flutter-apk/lingdu-*.apk
+          name: shibei-apk
+          path: build/app/outputs/flutter-apk/*.apk
           retention-days: 30
+
+      # 同时发到 Release，方便直接下载（不需要登录）
+      - name: Publish to Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest
+          name: 拾贝 · 最新构建
+          body: |
+            自动构建的 APK。
+            提交：${{ github.sha }}
+          files: build/app/outputs/flutter-apk/*.apk
+          make_latest: true
+        continue-on-error: true
