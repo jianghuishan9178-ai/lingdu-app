@@ -174,15 +174,14 @@ class _LiquidGlassState extends State<LiquidGlass> {
     );
   }
 
-  ui.ImageFilter _makeShader(double w, double h, double r) {
-    final sh = _shader!
+  ui.FragmentShader _makeShader(double w, double h, double r) {
+    return _shader!
       ..setFloat(0, w)
       ..setFloat(1, h)
       ..setFloat(2, r)
       ..setFloat(3, widget.bezel)
       ..setFloat(4, widget.refract)
       ..setFloat(5, widget.dispersion);
-    return ui.ImageFilter.shader(sh);
   }
 
   // ---------- ③ 高光暗边 ----------
